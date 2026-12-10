@@ -57,7 +57,7 @@ but ONLY from sources listed in `kit/sources.json`.
    If a line is refused, fix it only when the source clearly supports the fix
    (for example a team spelling); otherwise delete it. Never change a network
    name to get past the checker. With zero candidates, run only `check`.
-6. **Log** one line at the top of the list in `data/runs.md`:
+6. **Log** one line in `data/runs.md`, directly below the format line (newest first):
    `YYYY-MM-DD | window | researched N, reused M, added/replaced K, refused R | sources used | sites skipped or failed`
 7. **Commit** with the message `Broadcast research YYYY-MM-DD` and
    `git push origin claude/broadcast-research`. Commit the log line even when
