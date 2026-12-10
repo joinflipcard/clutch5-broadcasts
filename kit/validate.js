@@ -43,31 +43,36 @@ function sourceOk(value) {
   return SOURCES.some((s) => (host === s.domain || host.endsWith(`.${s.domain}`)) && (!s.paths || s.paths.some((p) => url.pathname.startsWith(p))));
 }
 
+const scopeTeams = (scope) => (typeof scope === 'string' && Object.hasOwn(CATALOG, scope) ? CATALOG[scope] : null);
+
 function teamOk(scope, name) {
-  const wanted = String(name).trim().toLowerCase();
-  return (CATALOG[scope] || []).find((t) => t.toLowerCase() === wanted) || null;
+  if (typeof name !== 'string' || name.length > 120) return null;
+  const wanted = name.trim().toLowerCase();
+  return (scopeTeams(scope) || []).find((t) => t.toLowerCase() === wanted) || null;
 }
 
 // A row -> its error, or null. `now` makes the window checks testable.
 function checkRow(row, now = Date.now()) {
   if (!row || typeof row !== 'object') return 'not an object';
   for (const key of Object.keys(row)) if (!KEYS.has(key)) return `unexpected field "${key}"`;
-  if (!CATALOG[row.scope]) return `unknown scope "${row.scope}"`;
+  if (!scopeTeams(row.scope)) return `unknown scope "${row.scope}"`;
   if (!teamOk(row.scope, row.home)) return `home team "${row.home}" is not a catalog name for ${row.scope} (see kit/catalog.json)`;
   if (!teamOk(row.scope, row.away)) return `away team "${row.away}" is not a catalog name for ${row.scope}`;
   if (teamOk(row.scope, row.home) === teamOk(row.scope, row.away)) return 'home and away are the same team';
+  if (typeof row.start !== 'string' || row.start.length > 40) return 'start must be ISO with a zone';
   const startMs = Date.parse(row.start);
   if (!Number.isFinite(startMs) || !/(Z|[+-]\d{2}:\d{2})$/.test(String(row.start))) return 'start must be ISO with a zone';
   if (startMs < now - 2 * DAY_MS || startMs > now + 9 * DAY_MS) return 'start is outside the window (2 days ago to 9 days ahead)';
   if (!Array.isArray(row.broadcasts) || row.broadcasts.length === 0 || row.broadcasts.length > 8) return 'one to eight broadcasts are required';
   for (const b of row.broadcasts) {
-    if (!b || typeof b.name !== 'string' || !NETWORKS.has(b.name.trim().toLowerCase())) return `"${b?.name}" is not a known network (see kit/networks.json)`;
+    if (!b || typeof b.name !== 'string' || NETWORKS.get(b.name.trim().toLowerCase()) !== b.name) return `"${b?.name}" is not a known network (see kit/networks.json)`;
     if (b.lang != null && !LANGS.has(String(b.lang).toLowerCase())) return `language "${b.lang}" is not supported`;
     for (const key of Object.keys(b)) if (key !== 'name' && key !== 'lang') return `unexpected broadcast field "${key}"`;
   }
   if (typeof row.source !== 'string' || !sourceOk(row.source)) return `source "${row.source}" is not https on a reviewed official source (see kit/sources.json)`;
   if (!/^\d{4}-\d{2}-\d{2}$/.test(String(row.verifiedOn || ''))) return 'verifiedOn (YYYY-MM-DD) is required';
   const verifiedMs = Date.parse(`${row.verifiedOn}T00:00:00Z`);
+  if (!Number.isFinite(verifiedMs) || new Date(verifiedMs).toISOString().slice(0, 10) !== row.verifiedOn) return 'verifiedOn is not a real date';
   const todayMs = Date.parse(`${new Date(now).toISOString().slice(0, 10)}T00:00:00Z`);
   if (verifiedMs > todayMs + DAY_MS) return 'verifiedOn is in the future';
   if (verifiedMs < todayMs - MAX_VERIFIED_AGE_DAYS * DAY_MS) return `verifiedOn is over ${MAX_VERIFIED_AGE_DAYS} days old`;
